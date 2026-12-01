@@ -1,4 +1,5 @@
 name: CI
+
 on:
   push:
     branches: [main]
@@ -32,8 +33,7 @@ jobs:
       - name: smoke test
         run: |
           PORT=8080 APP_ENV=ci node tools/server.js &
-          curl --fail --silent --retry 5 --retry-connrefused --retry-delay 1 \
-            http://localhost:8080/health
+          curl --fail --silent --retry 5 --retry-connrefused --retry-delay 1 http://localhost:8080/health
       - uses: actions/upload-artifact@v4
         with:
           name: coverage
@@ -52,7 +52,7 @@ jobs:
         with:
           name: coverage
           path: coverage
-      - uses: SonarSource/sonarqube-scan-action@v4
+      - uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
