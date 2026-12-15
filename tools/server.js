@@ -128,5 +128,5 @@ if (require.main === module) {
     pool.on('error', (err) => log({ msg: 'database error', error: err.message }));
     counter = visitCounter(pool);
   }
-  boot(config, counter);
+  void boot(config, counter);
 }
