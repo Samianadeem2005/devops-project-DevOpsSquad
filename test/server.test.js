@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { once } = require('events');
-const { start, shutdown } = require('../tools/server');
+const { start, shutdown, boot, formatDbError } = require('../tools/server');
 
 let server, base;
 
@@ -71,11 +71,54 @@ test('/visits returns the count from the counter', async () => {
 });
 
 test('a database error is a 500, not a crash', async () => {
-  const counter = { hit: async () => { throw new Error('gone'); } };
+  let closed = false;
+  const counter = {
+    hit: async () => { throw new Error('gone'); },
+    end: () => { closed = true; },
+  };
   const s = start({ port: 0, siteDir: os.tmpdir(), appEnv: 'test' }, counter);
   await once(s, 'listening');
   const res = await fetch(`http://localhost:${s.address().port}/visits`);
   assert.strictEqual(res.status, 500);
-  shutdown(s, 'test');
+  shutdown(s, 'test', counter);
   await once(s, 'close');
+  assert.strictEqual(closed, true);
+});
+
+test('boot initializes the counter and wires shutdown signals', async () => {
+  let inited = false;
+  let closed = false;
+  const signals = {};
+  const counter = {
+    init: async () => { inited = true; },
+    hit: async () => 1,
+    end: () => { closed = true; },
+  };
+  const s = await boot(
+    { port: 0, siteDir: os.tmpdir(), appEnv: 'test' },
+    counter,
+    { onSignal: (sig, fn) => { signals[sig] = fn; } },
+  );
+  await once(s, 'listening');
+  assert.strictEqual(inited, true);
+  assert.ok(signals.SIGTERM);
+  assert.ok(signals.SIGINT);
+  signals.SIGTERM();
+  await once(s, 'close');
+  assert.strictEqual(closed, true);
+});
+
+test('boot fails fast with exit code 1 when database init fails', async () => {
+  let exitCode = null;
+  const agg = new AggregateError([new Error('::1:5432'), new Error('127.0.0.1:5432')]);
+  const counter = { init: async () => { throw agg; } };
+  const s = await boot(
+    { port: 0, siteDir: os.tmpdir(), appEnv: 'test' },
+    counter,
+    { onError: (code) => { exitCode = code; } },
+  );
+  assert.strictEqual(s, null);
+  assert.strictEqual(exitCode, 1);
+  assert.strictEqual(formatDbError(new Error('refused')), 'refused');
+  assert.strictEqual(formatDbError(agg), '::1:5432, 127.0.0.1:5432');
 });
