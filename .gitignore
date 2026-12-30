@@ -10,7 +10,8 @@ bin/
 obj/
 
 # Environments and dependencies
-.env
+.env*
+!.env.example
 .env.local
 node_modules/
 __pycache__/
